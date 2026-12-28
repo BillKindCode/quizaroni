@@ -847,7 +847,8 @@
             "order": "L'ordre des cartes",
             "keepMine": "Conserver ma version",
             "keepTheirs": "Conserver l'autre version"
-        }
+        },
+        "tooLarge": "Cette liste est trop volumineuse pour être enregistrée. Supprimez quelques cartes."
     },
     "import": {
         "title": "Importer des cartes",
@@ -1063,7 +1064,8 @@
         "noMatches": "Aucune liste ne correspond à « {{searchTerm}} »",
         "defaultTitle": "Liste d'étude combinée",
         "defaultTitleFromSets": "Combinée : {{titles}}",
-        "defaultDescription": "Une combinaison de : {{titles}}"
+        "defaultDescription": "Une combinaison de : {{titles}}",
+        "tooLarge": "Ces listes sont trop volumineuses pour être combinées. Combinez-en moins ou choisissez des listes plus petites."
     },
     "subjects": {
         "languages": "Langues",
