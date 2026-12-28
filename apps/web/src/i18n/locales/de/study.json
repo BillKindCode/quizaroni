@@ -149,6 +149,7 @@
     "matching": {
         "time": "Zeit: {{time}}",
         "matched": "Zugeordnet: {{matched}}/{{total}}",
+        "round": "Runde {{round}} von {{total}}",
         "terms": "Begriffe",
         "definitions": "Definitionen",
         "questions": "Fragen",
