@@ -102,7 +102,7 @@ const NotesDrawer = (props: Props) => {
     isError: isCreateNoteError,
   } = useCustomMutation({
     mutation: useCreateNote,
-    successMessage: "Successfully created note",
+    successMessage: t("notesDrawer.addSuccess"),
     errorMessage: false,
   });
 
@@ -113,7 +113,7 @@ const NotesDrawer = (props: Props) => {
     isError: isEditNoteError,
   } = useCustomMutation({
     mutation: useEditNote,
-    successMessage: "Successfully edited note",
+    successMessage: t("notesDrawer.editSuccess"),
     errorMessage: false,
   });
 
