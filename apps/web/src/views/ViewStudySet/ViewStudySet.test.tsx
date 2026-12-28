@@ -984,3 +984,67 @@ describe('ViewStudySet offline', () => {
         expect(flashed).toBe(false);
     });
 });
+
+// Cards mount in batches, so check that every one ends up on the page (#618).
+describe('ViewStudySet with a large set', () => {
+    const TOTAL = 1300;
+    const cards = Array.from({ length: TOTAL }, (_, i) => ({
+        ...EMPTY_CARD,
+        // The last two share a UUID, as older sets can (#382).
+        cardUUID: `cccccccc-cccc-4ccc-8ccc-${String(Math.min(i, TOTAL - 2)).padStart(12, '0')}`,
+        term: `term ${i + 1}`,
+        important: i % 2 === 0,
+    }));
+    const allTerms = cards.map(({ term }) => term);
+    const termsIn = (testId: string) =>
+        screen.getAllByTestId(testId).map((card) => card.textContent);
+
+    const LONG = { timeout: 5000 };
+    const hasAll = (testId: string) =>
+        waitFor(() => expect(termsIn(testId)).toEqual(allTerms), LONG);
+
+    afterEach(() => {
+        showRealFilters = false;
+    });
+
+    it.each([
+        ['list', 'list-card'],
+        ['grid', 'grid-card'],
+    ])('has every card on the page in the %s, also after a search or a tab', async (layout, testId) => {
+        showRealFilters = true;
+        const set = ownedSet(ID1, { cards });
+        getStudyset = () =>
+            json(200, {
+                studyset: {
+                    ...set,
+                    metadata: { ...set.metadata, viewSetLayout: layout },
+                },
+            });
+        renderView();
+        await hasAll(testId);
+        if (layout === 'list') {
+            expect(
+                screen.getAllByTestId(testId).map((card) => card.dataset.number)
+            ).toEqual(cards.map((_, i) => String(i + 1)));
+        }
+
+        const search = screen.getByRole('textbox', {
+            name: 'viewStudySet.searchCards',
+        });
+        // A card that still matches stays, or its audio would stop.
+        const match = screen.getAllByTestId(testId)[1296];
+        fireEvent.change(search, { target: { value: 'term' } });
+        expect(termsIn(testId)).toEqual(allTerms);
+        fireEvent.change(search, { target: { value: 'term 1297' } });
+        await waitFor(() => expect(termsIn(testId)).toEqual(['term 1297']));
+        expect(screen.getByTestId(testId)).toBe(match);
+        fireEvent.change(search, { target: { value: '' } });
+        await hasAll(testId);
+
+        const [all, important] = screen.getAllByRole('tab');
+        fireEvent.click(important!);
+        await waitFor(() => expect(termsIn(testId)).toHaveLength(TOTAL / 2), LONG);
+        fireEvent.click(all!);
+        await hasAll(testId);
+    }, 25_000);
+});
