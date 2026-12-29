@@ -32,6 +32,7 @@ const ChapterPage = lazy(() => import('views/Textbooks/ChapterPage'));
 const Explore = lazy(() => import('views/Explore/Explore'));
 const NotFound = lazy(() => import('views/NotFound/NotFound'));
 const StudyMode = lazy(() => import('views/Study/StudyMode'));
+const GuestStudyMode = lazy(() => import('views/Study/GuestStudyMode'));
 const PublicStudySet = lazy(
     () => import('views/PublicStudySet/PublicStudySet')
 );
@@ -121,7 +122,6 @@ const AppRoutes = () => {
         { path: '/textbooks/:slug', element: <TextbookPage /> },
         { path: '/textbooks/:slug/add', element: <AddChapters /> },
         { path: '/textbooks/:slug/:chapter', element: <ChapterPage /> },
-        { path: '/study/:studysetId/:mode', element: <StudyMode /> },
         { path: '/admin', element: <Admin /> },
         { path: CHANGE_PASSWORD_PATH, element: <ChangePasswordForm /> },
         { path: '/classes', element: <Classes /> },
@@ -159,6 +159,13 @@ const AppRoutes = () => {
                     element={
                         authenticated ? <ViewStudySet /> : <PublicStudySet />
                     }
+                />
+
+                {/* Logged out, public sets can be studied without saving
+                    progress; anything else goes to login. */}
+                <Route
+                    path="/study/:studysetId/:mode"
+                    element={authenticated ? <StudyMode /> : <GuestStudyMode />}
                 />
 
                 {/* Logged-out visitors get Featured, Community and a sign-up
