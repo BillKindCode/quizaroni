@@ -13,6 +13,7 @@ import {
     SetStateAction,
     memo,
     useId,
+    useLayoutEffect,
     useMemo,
     useState,
     useRef,
@@ -55,6 +56,7 @@ import {
     HANDLE_POPPER_PROPS,
     type SortSlot,
 } from '../CardSorting';
+import { learnHeights } from '../cardHeights';
 import { accountLimitMessage } from 'shared/utilities/accountLimit';
 import {
     addCard,
@@ -777,6 +779,10 @@ const NewCardInput = ({
         (node: HTMLElement | null) => {
             slot.card = node;
         },
+        [slot]
+    );
+    useLayoutEffect(
+        () => (slot.card ? learnHeights([slot.card]) : undefined),
         [slot]
     );
     const hint = useMemo(
