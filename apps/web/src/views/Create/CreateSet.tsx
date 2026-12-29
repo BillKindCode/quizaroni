@@ -66,13 +66,18 @@ import { useCreateSetStore } from 'state/stores/createSet';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { arrayMove } from '@dnd-kit/sortable';
 import {
+    LANGUAGE_SIDES,
     mergeTextbookCredits,
+    readSetLanguages,
+    type SetLanguages,
+    swapSetLanguages,
     type TextbookCredit,
 } from '@quizaroni/shared-types';
 import SetCredit from 'components/SetCredit/SetCredit';
 import { useTranslation } from 'react-i18next';
 import {
     mergeStudysetSave,
+    same,
     type StudysetConflict,
 } from 'shared/utilities/mergeStudyset';
 import { randomUUID } from 'shared/utilities/uuid';
@@ -82,6 +87,11 @@ type SaveConflict = {
     updates: Updates;
     current: Studyset;
     conflicts: StudysetConflict[];
+};
+
+const NO_LANGUAGES: Required<SetLanguages> = {
+    termLanguage: '',
+    definitionLanguage: '',
 };
 
 type Props = {};
@@ -141,12 +151,14 @@ const CreateSet = (props: Props) => {
     const [title, setTitle] = useState<string>('');
     const [description, setDescription] = useState<string>('');
     const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
+    const [languages, setLanguages] = useState(NO_LANGUAGES);
     // What the form was filled with: a blank set at /create, the loaded set
     // otherwise. The form has unsaved changes when it differs from this.
     const [savedForm, setSavedForm] = useState<EditorForm>(() => ({
         title: '',
         description: '',
         labels: [],
+        languages: NO_LANGUAGES,
         cards: [{ ...EMPTY_CARD, cardUUID: randomUUID() }],
     }));
     const [createdSetCards, setCreatedSetCards] = useState<Card[]>(
@@ -178,11 +190,19 @@ const CreateSet = (props: Props) => {
                     title,
                     description,
                     labels: selectedLabels,
+                    languages,
                     cards: createdSetCards,
                 },
                 savedForm
             ),
-        [title, description, selectedLabels, createdSetCards, savedForm]
+        [
+            title,
+            description,
+            selectedLabels,
+            languages,
+            createdSetCards,
+            savedForm,
+        ]
     );
     const takePending = useTakePending();
     const { blocker, allowLeaving } = useUnsavedChangesGuard(
@@ -286,11 +306,16 @@ const CreateSet = (props: Props) => {
         filledFor.current = studysetUUID;
         const { cards, description, title } = selectedStudyset;
         const labels = selectedStudyset.labels || [];
+        const languages = {
+            ...NO_LANGUAGES,
+            ...readSetLanguages(selectedStudyset.metadata),
+        };
         baseRef.current = selectedStudyset;
-        setSavedForm({ cards, description, labels, title });
+        setSavedForm({ cards, description, labels, languages, title });
         setCreatedSetCards(cards);
         setDescription(description);
         setSelectedLabels(labels);
+        setLanguages(languages);
         setTitle(title);
     }, [selectedStudyset]);
 
@@ -345,6 +370,13 @@ const CreateSet = (props: Props) => {
         const newCredits = importedCredits.length > 0 && {
             credits: importedCredits,
         };
+        // Only what changed, so a save can't undo a change made elsewhere.
+        const changedLanguages = LANGUAGE_SIDES.filter(
+            (side) => languages[side] !== savedForm.languages[side]
+        ).map((side) => [side, languages[side]]);
+        const newLanguages = changedLanguages.length > 0 && {
+            metadata: Object.fromEntries(changedLanguages) as SetLanguages,
+        };
         // /create has no set yet: the first save creates it (#554). The id is
         // fixed for this editor, so a retry after a failure writes the same
         // set instead of making a second one.
@@ -356,6 +388,7 @@ const CreateSet = (props: Props) => {
                     title,
                     description,
                     labels: selectedLabels,
+                    ...newLanguages,
                     ...newCredits,
                 },
                 {
@@ -409,6 +442,7 @@ const CreateSet = (props: Props) => {
                 title,
                 description,
                 labels: selectedLabels,
+                ...newLanguages,
                 ...newCredits,
             },
             baseRef.current
@@ -482,6 +516,10 @@ const CreateSet = (props: Props) => {
         setSelectedLabels(newLabels);
     };
 
+    const onLanguagesChange = (changed: SetLanguages) => {
+        setLanguages((current) => ({ ...current, ...changed }));
+    };
+
     const handleAddCard = () => {
         addCard({
             createdSetCards,
@@ -493,8 +531,17 @@ const CreateSet = (props: Props) => {
 
     const handleImportCards = (
         importedCards: Card[],
-        credits?: TextbookCredit[]
+        credits?: TextbookCredit[],
+        importedLanguages?: SetLanguages
     ) => {
+        // Cards that are already here may be in other languages.
+        if (importedLanguages && createdSetCards.every(isEmptyCard)) {
+            setLanguages((current) =>
+                same(current, NO_LANGUAGES)
+                    ? { ...current, ...importedLanguages }
+                    : current
+            );
+        }
         setCreatedSetCards([...createdSetCards, ...importedCards]);
         if (credits) {
             const cardUUIDs = importedCards.map((card) => card.cardUUID);
@@ -540,8 +587,13 @@ const CreateSet = (props: Props) => {
         );
     };
 
-    const handleReverseAllCards = () => {
+    const swapAllSides = () => {
         setCreatedSetCards(createdSetCards.map(swapSides));
+        setLanguages(swapSetLanguages);
+    };
+
+    const handleReverseAllCards = () => {
+        swapAllSides();
         toast.success(t('create.reversedAllCards'), {
             position: toast.POSITION.BOTTOM_LEFT,
         });
@@ -561,8 +613,10 @@ const CreateSet = (props: Props) => {
         saveChanges,
         description,
         labels: selectedLabels,
+        languages,
         onDescriptionChange,
         onLabelsChange,
+        onLanguagesChange,
         onTitleChange,
         title,
         mainButtonDisabled,
@@ -637,6 +691,7 @@ const CreateSet = (props: Props) => {
                         studysetCards={createdSetCards}
                         setCardsCallback={setCreatedSetCards}
                         setShowImportModal={setShowImportModal}
+                        onSwapAll={swapAllSides}
                     />
                 </SpacedFlexContainer>
                 <EditorCards
