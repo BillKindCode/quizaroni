@@ -38,7 +38,7 @@ import { Studyset } from 'shared/types';
 import { STUDY_MODES, DEFAULT_USER_RESPONSE } from 'shared/constants';
 import StudyHeader from './shared/StudyHeader';
 import StudyCredit from './shared/StudyCredit';
-import StudyResults from './shared/StudyResults';
+import StudyResults, { type ReviewLeft } from './shared/StudyResults';
 import SettingsDialog from './shared/SettingsDialog';
 import { useLastSessionSettings } from './shared/useLastSessionSettings';
 import { useChangeSettings } from './shared/useChangeSettings';
@@ -53,7 +53,10 @@ import {
 import { soundsFor } from 'shared/audio/soundsFor';
 import { useResumeCheck } from './shared/useResumeCheck';
 import { pickCards } from 'shared/utilities/studyCardFilter';
-import { buildReviewQueue } from 'shared/utilities/reviewQueue';
+import {
+    buildReviewQueue,
+    pickReviewSession,
+} from 'shared/utilities/reviewQueue';
 import { BasePage } from 'styles/AppStyles';
 import { cardTextSx } from 'styles/cardText';
 import CardMedia from 'components/CardMedia/CardMedia';
@@ -139,7 +142,6 @@ const FlashcardsStudy = ({
         ? storedSession
         : null;
     const lastSettings = useLastSessionSettings(sessionMode, activeSession);
-    const changeSettings = useChangeSettings(sessionMode, cards);
     const progressVersion = useCardProgressVersion();
 
     const [flipped, setFlippedState] = useState(false);
@@ -200,7 +202,7 @@ const FlashcardsStudy = ({
     const { schedule: scheduleAdvance, clear: cancelAdvance } = useTimeout();
 
     // Review studies the due cards within the subset, then up to the limit
-    // of never-studied ones (#428), each group in set order.
+    // of never-studied ones (#428), a session at a time.
     const reviewQueue = useMemo(
         () =>
             reviewMode && reviewState
@@ -213,20 +215,56 @@ const FlashcardsStudy = ({
                 : undefined,
         [reviewMode, reviewState, cards]
     );
+    const reviewSession = useMemo(
+        () =>
+            reviewQueue && reviewState
+                ? pickReviewSession(
+                      reviewQueue,
+                      reviewState.due,
+                      reviewState.newLimit
+                  )
+                : undefined,
+        [reviewQueue, reviewState]
+    );
     const sessionCards = useMemo(
         () =>
             reviewMode
-                ? reviewQueue && [
-                      ...reviewQueue.dueCards,
-                      ...reviewQueue.newCards,
+                ? reviewSession && [
+                      ...reviewSession.dueCards,
+                      ...reviewSession.newCards,
                   ]
                 : cards,
-        [reviewMode, reviewQueue, cards]
+        [reviewMode, reviewSession, cards]
     );
     const newCardUUIDs = useMemo(
-        () => reviewQueue?.newCards.map((c) => c.cardUUID),
-        [reviewQueue]
+        () => reviewSession?.newCards.map((c) => c.cardUUID),
+        [reviewSession]
     );
+    // Where Shuffle off puts the cards back: in review, most overdue first.
+    const inRetry = !!activeSession?.retryCardUUIDs;
+    const setOrder = useMemo(() => {
+        if (!reviewState || inRetry) return cards;
+        const byId = new Map(cards.map((c) => [c.cardUUID, c]));
+        return [
+            ...[...reviewState.due].flatMap((id) => byId.get(id) ?? []),
+            ...cards.filter((c) => !reviewState.due.has(c.cardUUID)),
+        ];
+    }, [cards, reviewState, inRetry]);
+    const changeSettings = useChangeSettings(sessionMode, setOrder);
+    // For the results of a finished review, from the reloaded queue.
+    const reviewLeft = useMemo((): ReviewLeft => {
+        if (dueFailed) return 'failed';
+        if (!reviewQueue || !reviewSession || !reviewState) return 'loading';
+        return {
+            dueCount: reviewQueue.dueCards.length,
+            newCount: cards.filter((c) => !reviewState.studied.has(c.cardUUID))
+                .length,
+            next: {
+                dueCount: reviewSession.dueCards.length,
+                newCount: reviewSession.newCards.length,
+            },
+        };
+    }, [dueFailed, reviewQueue, reviewSession, reviewState, cards]);
 
     // Initialize session
     useEffect(() => {
@@ -259,18 +297,19 @@ const FlashcardsStudy = ({
 
     // A retry session is checked against its own cards: in review they are
     // usually no longer due, since grading moved them out (#427).
-    // A resumed review keeps the new cards it started with that are still
-    // unstudied; the ones graded in it are answered, so reconcile ignores
-    // them. A new card studied without being answered here (the card was
-    // graded in another mode) makes the session stale: expect the fresh queue, so it
-    // restarts with the next new cards or the caught-up page, even if those
-    // cards have since come due (#428).
+    // A resumed review is checked against its own unanswered cards that are
+    // still due or new, not the fresh queue: with more than one session due,
+    // that holds a card this session never had. A card studied elsewhere
+    // drops out and restarts it. A new card studied without being answered
+    // here (graded in another mode) makes the session stale: expect the fresh
+    // queue, so it restarts with the next new cards or the caught-up page,
+    // even if those cards have since come due (#428).
     const expectedCards = useMemo(() => {
         if (activeSession?.retryCardUUIDs) {
             return pickCards(cards, activeSession.retryCardUUIDs);
         }
         const resumedNew = activeSession?.newCardUUIDs;
-        if (!reviewQueue || !reviewState || !resumedNew) return sessionCards;
+        if (!reviewState || !resumedNew) return sessionCards;
         const answered = new Set(
             activeSession.answers.map((a) => a.cardUUID)
         );
@@ -278,24 +317,39 @@ const FlashcardsStudy = ({
             (id) => reviewState.studied.has(id) && !answered.has(id)
         );
         if (stale) return sessionCards;
-        // Due cards are always studied, so no card is listed twice.
-        return [
-            ...reviewQueue.dueCards,
-            ...pickCards(
-                cards,
-                resumedNew.filter((id) => !reviewState.studied.has(id))
-            ),
-        ];
+        const pending = pickCards(
+            cards,
+            activeSession.cards
+                .map((c) => c.cardUUID)
+                .filter(
+                    (id) =>
+                        !answered.has(id) &&
+                        (reviewState.due.has(id) ||
+                            !reviewState.studied.has(id))
+                )
+        );
+        return pending;
     }, [
         activeSession?.retryCardUUIDs,
         activeSession?.newCardUUIDs,
         activeSession?.answers,
-        reviewQueue,
+        activeSession?.cards,
         reviewState,
         cards,
         sessionCards,
     ]);
-    useResumeCheck(activeSession, studyset.cards, expectedCards);
+    // A review left after its last answer: start the next session.
+    const reviewFinished =
+        !!reviewMode &&
+        !!activeSession?.cards.every((c) =>
+            activeSession.answers.some((a) => a.cardUUID === c.cardUUID)
+        );
+    useResumeCheck(
+        activeSession,
+        studyset.cards,
+        expectedCards,
+        reviewFinished
+    );
 
     // In review mode, load which cards are due and which are new before
     // starting the session.
@@ -521,7 +575,6 @@ const FlashcardsStudy = ({
 
     // Assignment accuracy is per session, so no partial retries.
     const onRetryMissed = assignmentId ? undefined : handleRetryMissed;
-    const inRetry = !!activeSession?.retryCardUUIDs;
 
     // A finished review shows its results on their own; the next session
     // starts from the reloaded queue (#526).
@@ -532,7 +585,7 @@ const FlashcardsStudy = ({
                     open
                     result={sessionResult}
                     credits={studyset.credits}
-                    onClose={closeResults}
+                    reviewLeft={reviewLeft}
                     onStudyAgain={handleStudyAgain}
                     onRetryMissed={onRetryMissed}
                 />
@@ -1214,7 +1267,6 @@ const FlashcardsStudy = ({
                 open={showResults}
                 result={sessionResult}
                 credits={studyset.credits}
-                onClose={closeResults}
                 onStudyAgain={handleStudyAgain}
                 onRetryMissed={onRetryMissed}
             />
