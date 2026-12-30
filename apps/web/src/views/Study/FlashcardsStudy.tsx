@@ -59,6 +59,7 @@ import {
     pickReviewSession,
 } from 'shared/utilities/reviewQueue';
 import { BasePage } from 'styles/AppStyles';
+import { cardTextProps, listenTo } from 'shared/utilities/cardLanguage';
 import { cardTextSx } from 'styles/cardText';
 import CardMedia from 'components/CardMedia/CardMedia';
 import TooltipIconButton from 'components/TooltipIconButton/TooltipIconButton';
@@ -1074,6 +1075,10 @@ const FlashcardsStudy = ({
                                         <Typography
                                             variant="h4"
                                             component="p"
+                                            {...cardTextProps(
+                                                studyset.metadata,
+                                                sides.promptSide
+                                            )}
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
@@ -1083,6 +1088,11 @@ const FlashcardsStudy = ({
                                             {sides.prompt}
                                         </Typography>
                                         <CardMedia
+                                            listen={listenTo(
+                                                studyset.metadata,
+                                                sides.promptSide,
+                                                sides.prompt
+                                            )}
                                             files={currentCard.files}
                                             side={sides.promptSide}
                                             hideImages={
@@ -1141,6 +1151,10 @@ const FlashcardsStudy = ({
                                         <Typography
                                             variant="h4"
                                             component="p"
+                                            {...cardTextProps(
+                                                studyset.metadata,
+                                                sides.answerSide
+                                            )}
                                             sx={{
                                                 textAlign: 'center',
                                                 fontWeight: 600,
@@ -1150,6 +1164,11 @@ const FlashcardsStudy = ({
                                             {sides.answer}
                                         </Typography>
                                         <CardMedia
+                                            listen={listenTo(
+                                                studyset.metadata,
+                                                sides.answerSide,
+                                                sides.answer
+                                            )}
                                             files={currentCard.files}
                                             side={sides.answerSide}
                                             hideImages={
