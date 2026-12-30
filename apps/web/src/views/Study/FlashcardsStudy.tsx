@@ -328,9 +328,7 @@ const FlashcardsStudy = ({
         }
         const resumedNew = activeSession?.newCardUUIDs;
         if (!reviewState || !resumedNew) return sessionCards;
-        const answered = new Set(
-            activeSession.answers.map((a) => a.cardUUID)
-        );
+        const answered = new Set(activeSession.answers.map((a) => a.cardUUID));
         const stale = resumedNew.some(
             (id) => reviewState.studied.has(id) && !answered.has(id)
         );
@@ -1126,7 +1124,8 @@ const FlashcardsStudy = ({
                                         alignItems: 'center',
                                         justifyContent: 'center',
                                         borderRadius: '1rem',
-                                        backgroundColor: 'other.accentFill.main',
+                                        backgroundColor:
+                                            'other.accentFill.main',
                                         color: 'other.accentFill.contrastText',
                                     }}
                                 >
@@ -1227,9 +1226,7 @@ const FlashcardsStudy = ({
                                                                 `ratings.${grade}`
                                                             )}
                                                         </span>
-                                                        <Typography
-                                                            variant="caption"
-                                                        >
+                                                        <Typography variant="caption">
                                                             {intervalLabel(
                                                                 grade
                                                             )}
@@ -1252,7 +1249,6 @@ const FlashcardsStudy = ({
                                 : t('actions.nextCard')
                         }
                         onClick={handleNext}
-                        disabled={!hasRated}
                         color="primary"
                         sx={{ fontSize: '3rem' }}
                     >
